@@ -1,8 +1,23 @@
 # 工作区状态 · docs/ai
 
-更新：2026-10-07
+更新：2026-11-27
 
-## 当前任务：订阅按分组作用域生效
+## 当前任务：同步 upstream/main 并合并进 dev
+
+- 状态：**完成**（本地提交并准备推送 `origin/main` 与 `origin/dev`）
+- 改动：
+  - `main` fast-forward `b48b74ab7` → `81c1fd20e`（256 个提交，2026-10-06 → 2026-11-26）
+  - `dev` 以 `--no-ff` 合并 `main`（`9fc255539`），解决 19 个冲突文件：
+    - 后端适配 `#7712`（`common.ApiErrorT`/`common.NewMessage`/`logger.FormatQuota`）与 `#8271`（`RouteTaskPluginEndpoint` + `handOffNativeTaskQuery`），保留订阅按分组作用域、套餐 `-1/0` 额度语义、订阅/分组兑换码及 `GroupConcurrencyLimit`（`i18n/keys.go` 与三语 YAML 保留 `rate_limit.group_concurrency_reached`）。
+    - 前端适配 `expired_time: Date | null` 与敏感词迁移移除，保留二开并发限制配置与兑换码订阅/分组字段；7 语言 JSON 补齐全部新键值并跑通 `sync-i18n.mjs`（missing/extras 均为 0）。
+- 验证（服务器 `jistai` Docker 容器内实测，`oven/bun:1.4.4` & `golang:1.26.10-alpine`）：
+  - `bun install --frozen-lockfile`、`bun run typecheck`（1,518 文件 0 错误）✅
+  - `bun run test`：239/240 套件、2,903 个可执行用例全过 ✅（仅 `scripts/oxlint/__tests__/intl-locale.test.ts` 因容器内 Bun 1.4.4 调 `oxlint` 触发上游 `oxc_allocator` panic）
+  - `rsbuild build`（21.5s）✅
+  - `gofmt -l`、`relaykit`/`tokenkit`/主模块 `go build ./...`、`go vet ./...` ✅
+  - `go test -p 1 ./i18n/... ./router/... ./middleware/... ./model/... ./controller/...` 全通过 ✅
+
+## 上一任务：订阅按分组作用域生效
 
 - 状态：**完成**（dev，本地提交，未推送）
 - 前置：用户要求丢弃「0 成本请求免资金来源」那次改动并**不再实现**，已 `git reset --hard 2626a06c1` 回退。
