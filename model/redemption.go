@@ -2,7 +2,6 @@ package model
 
 import (
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 
@@ -164,7 +163,7 @@ func GetRedemptionGroups() ([]string, error) {
 
 func GetRedemptionById(id int) (*Redemption, error) {
 	if id == 0 {
-		return nil, errors.New("id 为空！")
+		return nil, common.NewMessage("ID is empty")
 	}
 	redemption := Redemption{Id: id}
 	var err error = nil
@@ -182,10 +181,10 @@ type RedeemResult struct {
 
 func Redeem(key string, userId int) (*RedeemResult, error) {
 	if key == "" {
-		return nil, errors.New("未提供兑换码")
+		return nil, errors.New("redemption code not provided")
 	}
 	if userId == 0 {
-		return nil, errors.New("无效的 user id")
+		return nil, errors.New("invalid user id")
 	}
 	redemption := &Redemption{}
 	result := &RedeemResult{}
@@ -199,13 +198,13 @@ func Redeem(key string, userId int) (*RedeemResult, error) {
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		err := lockForUpdate(tx).Where(keyCol+" = ?", key).First(redemption).Error
 		if err != nil {
-			return errors.New("无效的兑换码")
+			return errors.New("invalid redemption code")
 		}
 		if redemption.Status != common.RedemptionCodeStatusEnabled {
-			return errors.New("该兑换码已被使用")
+			return errors.New("redemption code already used")
 		}
 		if redemption.ExpiredTime != 0 && redemption.ExpiredTime < common.GetTimestamp() {
-			return errors.New("该兑换码已过期")
+			return errors.New("redemption code expired")
 		}
 		// Compare-and-swap on status: only the transaction that flips
 		// enabled -> used may grant the reward, so a concurrent redeem of the
@@ -221,19 +220,19 @@ func Redeem(key string, userId int) (*RedeemResult, error) {
 			return swap.Error
 		}
 		if swap.RowsAffected == 0 {
-			return errors.New("该兑换码已被使用")
+			return errors.New("redemption code already used")
 		}
 
 		if NormalizeRedemptionType(redemption.Type) == common.RedemptionTypeSubscription {
 			plan, err := getSubscriptionPlanByIdTx(tx, redemption.PlanId)
 			if err != nil {
-				return errors.New("订阅套餐不存在")
+				return errors.New("subscription plan not found")
 			}
 			if !plan.Enabled {
-				return errors.New("订阅套餐已停用")
+				return errors.New("subscription plan disabled")
 			}
 			if plan.AllowRedemptionCode != nil && !*plan.AllowRedemptionCode {
-				return errors.New("该套餐不允许使用兑换码兑换")
+				return errors.New("plan does not allow redemption code")
 			}
 			sub, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, "redemption")
 			if err != nil {
@@ -251,18 +250,18 @@ func Redeem(key string, userId int) (*RedeemResult, error) {
 		return creditTopUpQuota(tx, userId, redemption.Quota, nil)
 	})
 	if err != nil {
-		common.SysError("redemption failed: " + err.Error())
+		common.SysError(common.LogText("redemption failed: %s", err.Error()))
 		return nil, ErrRedeemFailed
 	}
 	if result.Type == common.RedemptionTypeSubscription {
 		if groupChanged {
-			refreshSubscriptionUserGroupCache(userId, "redemption subscription creation")
+			refreshSubscriptionUserGroupCache(userId, common.LogText("redemption subscription creation"))
 		}
-		RecordLog(userId, LogTypeTopup, fmt.Sprintf("通过兑换码订阅套餐 %s，兑换码ID %d", result.PlanTitle, redemption.Id))
+		RecordLog(userId, LogTypeTopup, common.NewMessage("Redeemed subscription plan {{plan}}, code ID {{id}}", map[string]any{"plan": result.PlanTitle, "id": redemption.Id}))
 		return result, nil
 	}
-	syncCreditUserQuotaCache(userId, redemption.Quota, "redemption")
-	RecordLog(userId, LogTypeTopup, fmt.Sprintf("通过兑换码充值 %s，兑换码ID %d", logger.LogQuota(redemption.Quota), redemption.Id))
+	syncCreditUserQuotaCache(userId, redemption.Quota, common.LogText("redemption"))
+	RecordLog(userId, LogTypeTopup, common.NewMessage("Topped up {{quota}} with a redemption code, code ID {{id}}", map[string]any{"quota": logger.FormatQuota(redemption.Quota), "id": redemption.Id}))
 	return result, nil
 }
 
@@ -314,7 +313,7 @@ func (redemption *Redemption) Delete() error {
 
 func DeleteRedemptionById(id int) (err error) {
 	if id == 0 {
-		return errors.New("id 为空！")
+		return common.NewMessage("ID is empty")
 	}
 	redemption := Redemption{Id: id}
 	err = DB.Where(redemption).First(&redemption).Error

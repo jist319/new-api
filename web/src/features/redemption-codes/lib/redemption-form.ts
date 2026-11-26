@@ -19,10 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { TFunction } from 'i18next'
 import { z } from 'zod'
 
-import {
-  parseQuotaFromDollars,
-  quotaUnitsToEditableAmount,
-} from '@/lib/format'
+import { parseQuotaFromDollars, quotaUnitsToEditableAmount } from '@/lib/format'
 
 import {
   REDEMPTION_VALIDATION,
@@ -53,7 +50,7 @@ export function getRedemptionFormSchema(t: TFunction) {
       group: z
         .string()
         .max(REDEMPTION_VALIDATION.GROUP_MAX_LENGTH, msg.GROUP_LENGTH_INVALID),
-      expired_time: z.date().optional(),
+      expired_time: z.date().nullable(),
       count: z
         .number()
         .min(REDEMPTION_VALIDATION.COUNT_MIN, msg.COUNT_INVALID)
@@ -89,7 +86,7 @@ export type RedemptionFormValues = {
   quota_dollars: number
   plan_id: number
   group: string
-  expired_time?: Date
+  expired_time: Date | null
   count?: number
 }
 
@@ -103,7 +100,7 @@ export const REDEMPTION_FORM_DEFAULT_VALUES: RedemptionFormValues = {
   quota_dollars: 10,
   plan_id: 0,
   group: '',
-  expired_time: undefined,
+  expired_time: null,
   count: 1,
 }
 
@@ -146,7 +143,7 @@ export function transformRedemptionToFormDefaults(
     expired_time:
       redemption.expired_time > 0
         ? new Date(redemption.expired_time * 1000)
-        : undefined,
+        : null,
     count: 1,
   }
 }
